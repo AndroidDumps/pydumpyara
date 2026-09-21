@@ -18,6 +18,7 @@ from dumpyara.steps.prepare_images import prepare_images
 REQUIRED_TOOLS = {
     "7-zip or p7zip": [SEVEN_ZIP_EXECUTABLE, P7ZIP_EXECUTABLE],
     "erofs-utils": ["fsck.erofs"],
+    "e2fsprogs": ["debugfs"],
     "android-sdk-libsparse-utils or platform-utils": ["simg2img"],
 }
 
