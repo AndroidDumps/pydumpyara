@@ -10,9 +10,38 @@ from lz4.frame import LZ4FrameFile
 from pathlib import Path
 from sebaubuntu_libs.liblogging import LOGD, LOGI
 from shutil import copyfile, move, which
-from subprocess import STDOUT, check_output
+from subprocess import STDOUT, CalledProcessError, check_output
 
 SIMG2IMG_EXECUTABLE = which("simg2img") or "simg2img"
+
+SPARSE_HEADER_MAGIC = (0xED26FF3A).to_bytes(4, "little")
+
+
+def is_sparse_image(image: Path):
+    """Return True if the image is an Android sparse image."""
+    with image.open("rb") as f:
+        return f.read(len(SPARSE_HEADER_MAGIC)) == SPARSE_HEADER_MAGIC
+
+
+def unsparse_image(image: Path):
+    """Convert a sparse image to a raw image in place, if it is sparse."""
+    if not is_sparse_image(image):
+        return
+
+    unsparsed_image = image.with_name(f"{image.name}.unsparsed")
+    LOGI(f"Unsparsing {image.name}")
+    try:
+        check_output(  # nosec B603
+            [SIMG2IMG_EXECUTABLE, image, unsparsed_image], stderr=STDOUT
+        )
+    except CalledProcessError as e:
+        output = e.output.decode("UTF-8", errors="ignore")
+        raise RuntimeError(f"Failed to unsparse {image.name}: {output}") from e
+    else:
+        move(unsparsed_image, image)
+    finally:
+        if unsparsed_image.is_file():
+            unsparsed_image.unlink()
 
 
 def get_raw_image(partition: str, files_path: Path, output_image_path: Path):
@@ -26,7 +55,6 @@ def get_raw_image(partition: str, files_path: Path, output_image_path: Path):
     transfer_list = files_path / f"{partition}.transfer.list"
     lz4_image = files_path / f"{partition}.img.lz4"
     raw_image = files_path / f"{partition}.img"
-    unsparsed_image = files_path / f"{partition}.unsparsed.img"
     possible_image_names = [
         f"{partition}",
         f"{partition}.bin",
@@ -60,18 +88,7 @@ def get_raw_image(partition: str, files_path: Path, output_image_path: Path):
         if not image_path.is_file():
             continue
 
-        try:
-            check_output(  # nosec B603
-                [SIMG2IMG_EXECUTABLE, image_path, unsparsed_image], stderr=STDOUT
-            )
-        except Exception:
-            LOGD(f"Failed to unsparse {image_path.name}, should be a raw image")
-            pass
-        else:
-            move(unsparsed_image, image_path)
-
-        if unsparsed_image.is_file():
-            unsparsed_image.unlink()
+        unsparse_image(image_path)
 
         LOGI(f"Copying {image_path.name}")
         copyfile(image_path, output_image_path, follow_symlinks=True)

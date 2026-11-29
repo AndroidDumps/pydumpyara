@@ -10,11 +10,11 @@ from pathlib import Path
 from re import Pattern, compile
 from sebaubuntu_libs.liblogging import LOGI
 from shutil import move, rmtree, which
-from subprocess import STDOUT, check_output, run
+from subprocess import run
 
 from dumpyara.lib.libpayload import extract_android_ota_payload
+from dumpyara.utils.raw_image import unsparse_image
 
-SIMG2IMG_EXECUTABLE = which("simg2img") or "simg2img"
 OTADUMP_EXECUTABLE = which("otadump")
 
 try:
@@ -51,19 +51,7 @@ def extract_payload(image: Path, output_dir: Path):
 
 
 def extract_super(image: Path, output_dir: Path):
-    unsparsed_super = output_dir / "super.unsparsed.img"
-
-    try:
-        check_output(  # nosec B603
-            [SIMG2IMG_EXECUTABLE, image, unsparsed_super], stderr=STDOUT
-        )
-    except Exception:
-        LOGI(f"Failed to unsparse {image.name}")
-    else:
-        move(unsparsed_super, image)
-
-    if unsparsed_super.is_file():
-        unsparsed_super.unlink()
+    unsparse_image(image)
 
     lpunpack(image, output_dir)
 
