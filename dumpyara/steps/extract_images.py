@@ -18,6 +18,7 @@ from subprocess import CalledProcessError
 
 from dumpyara.lib.libsevenzip import unpack_sevenzip
 from dumpyara.utils.bootimg import extract_bootimg
+from dumpyara.utils.files import rmtree_recursive
 from dumpyara.utils.partitions import (
     BOOTIMAGE,
     FILESYSTEM,
@@ -57,6 +58,9 @@ def extract_images(raw_images_path: Path, output_path: Path):
             except (CalledProcessError, RuntimeError) as e:
                 LOGD(f"Failed to extract {image_path.name}, trying 7z")
                 LOGD(format_exception(e))
+                # Don't let 7z merge into whatever the failed extractor left behind
+                if (output_path / partition).exists():
+                    rmtree_recursive(output_path / partition)
                 try:
                     unpack_sevenzip(str(image_path), str(output_path / partition))
                 except CalledProcessError as e:
