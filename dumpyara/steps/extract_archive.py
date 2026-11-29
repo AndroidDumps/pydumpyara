@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 from re import Pattern, compile
 from shutil import unpack_archive
-from sebaubuntu_libs.liblogging import LOGD, LOGI
+from sebaubuntu_libs.liblogging import LOGD, LOGI, LOGW
 from typing import Callable, Dict
 from zipfile import ZipFile, is_zipfile
 
@@ -40,6 +40,34 @@ def _strip_vendor_prefix(directory: Path):
         for old, new in prefixed.items():
             LOGD(f"Stripping vendor prefix: {old.name} → {new.name}")
             old.rename(new)
+
+
+def _flatten(directory: Path):
+    """
+    Move every file in subfolders to the top level of directory.
+
+    Files already at the top level stay, then the shallowest (and, at the same
+    depth, alphabetically first) file keeps its name. A later file with a name
+    that is already taken gets its parent folders prepended to its name
+    instead of overwriting the earlier one.
+    """
+    files = sorted(
+        (file for file in get_recursive_files_list(directory, relative=True) if file.parent.parts),
+        key=lambda file: (len(file.parts), file.parts),
+    )
+
+    for file in files:
+        destination = directory / file.name
+        if destination.exists() or destination.is_symlink():
+            new_name = "_".join(file.parts)
+            destination = directory / new_name
+            index = 1
+            while destination.exists() or destination.is_symlink():
+                destination = directory / f"{new_name}.{index}"
+                index += 1
+            LOGW(f"{file} clashes with an existing {file.name}, keeping it as {destination.name}")
+
+        (directory / file).rename(destination)
 
 
 def _has_nested_partition_markers(archive_path: Path) -> bool:
@@ -82,12 +110,7 @@ def extract_archive(archive_path: Path, extracted_archive_path: Path, is_nested:
         LOGD("Archive is nested, unlinking")
         archive_path.unlink()
 
-    # Flatten the folder
-    for file in get_recursive_files_list(extracted_archive_path):
-        if file == extracted_archive_path / file.name:
-            continue
-
-        file.rename(extracted_archive_path / file.name)
+    _flatten(extracted_archive_path)
 
     _strip_vendor_prefix(extracted_archive_path)
 
