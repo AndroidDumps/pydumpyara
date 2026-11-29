@@ -12,7 +12,7 @@ from pathlib import Path
 from dumpyara.lib.libext4 import extract_ext4, is_ext4
 from dumpyara.lib.liberofs import extract_erofs
 from sebaubuntu_libs.libexception import format_exception
-from sebaubuntu_libs.liblogging import LOGD, LOGE, LOGI
+from sebaubuntu_libs.liblogging import LOGD, LOGE, LOGI, LOGW
 from shutil import copyfile
 from subprocess import CalledProcessError
 
@@ -28,10 +28,26 @@ from dumpyara.utils.partitions import (
 )
 
 
+def is_blank_image(image: Path):
+    """Return True if the image is empty or only contains zeros (an erased partition)."""
+    with image.open("rb") as f:
+        while chunk := f.read(16 * 1024 * 1024):
+            if chunk.count(0) != len(chunk):
+                return False
+    return True
+
+
 def extract_images(raw_images_path: Path, output_path: Path):
     """
     Extract the raw images.
+
+    Raises RuntimeError after trying every partition if any filesystem image
+    failed to extract, unless the image was blank (empty or all zeros), which is
+    how unused partitions are shipped. Boot images that fail to unpack only
+    warn, since their raw image is still published.
     """
+    failed_partitions = []
+
     # At this point aliases shouldn't be used anymore
     for partition in get_partition_names():
         partition_type = PARTITIONS[partition]
@@ -42,12 +58,12 @@ def extract_images(raw_images_path: Path, output_path: Path):
 
         LOGI(f"Extracting {partition}")
 
+        error = None
         if partition_type == BOOTIMAGE:
             try:
                 extract_bootimg(image_path, output_path / partition)
             except Exception as e:
-                LOGE(f"Failed to extract {image_path.name}")
-                LOGE(f"{format_exception(e)}")
+                error = format_exception(e)
         elif partition_type == FILESYSTEM:
             try:
                 if is_ext4(image_path):
@@ -64,8 +80,26 @@ def extract_images(raw_images_path: Path, output_path: Path):
                 try:
                     unpack_sevenzip(str(image_path), str(output_path / partition))
                 except CalledProcessError as e:
-                    LOGE(f"Error extracting {image_path.name}")
-                    LOGE(f"{e.output.decode('UTF-8', errors='ignore')}")
+                    error = e.output.decode("UTF-8", errors="ignore")
+
+        if error is not None:
+            if (output_path / partition).exists():
+                rmtree_recursive(output_path / partition)
+
+            if is_blank_image(image_path):
+                LOGW(f"Skipping {image_path.name}: image is blank")
+            elif partition_type == BOOTIMAGE:
+                # The raw boot image is still published, and AIK fetches its
+                # scripts from GitHub on every run, so don't fail the dump on it
+                LOGW(f"Failed to unpack {image_path.name}, publishing the raw image only")
+                LOGW(error)
+            else:
+                LOGE(f"Failed to extract {image_path.name}")
+                LOGE(error)
+                failed_partitions.append(partition)
 
         if partition_type in (RAW, BOOTIMAGE):
             copyfile(image_path, output_path / f"{partition}.img", follow_symlinks=True)
+
+    if failed_partitions:
+        raise RuntimeError(f"Failed to extract partitions: {', '.join(failed_partitions)}")

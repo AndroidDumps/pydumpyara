@@ -53,6 +53,69 @@ def test_sevenzip_fallback_starts_from_empty_dir():
     _patched(check, is_ext4=lambda _: False, extract_erofs=_half_extract, unpack_sevenzip=sevenzip)
 
 
+def _sevenzip_fails(image: str, work_dir: str):
+    raise CalledProcessError(2, "7z", output=b"Cannot open the file as archive")
+
+
+def test_failed_partitions_raise_after_trying_all():
+    extracted = []
+
+    def erofs(image: Path, output_dir: Path):
+        if image.name == "vendor.img":
+            raise RuntimeError("bad image")
+        extracted.append(image.name)
+        output_dir.mkdir(parents=True)
+        (output_dir / "file").write_bytes(b"ok")
+
+    def bootimg(image: Path, output_dir: Path):
+        raise RuntimeError("AIK extraction failed")
+
+    def check(raw_images_path: Path, output_path: Path):
+        for name in ("boot", "system", "vendor", "product"):
+            (raw_images_path / f"{name}.img").write_bytes(b"\x01" * 4096)
+        try:
+            step.extract_images(raw_images_path, output_path)
+        except RuntimeError as e:
+            assert str(e) == "Failed to extract partitions: vendor", e
+        else:
+            raise AssertionError("extraction failures were swallowed")
+        assert sorted(extracted) == ["product.img", "system.img"], extracted
+        assert not (output_path / "vendor").exists()
+        # A boot image that AIK can't unpack only warns; the raw image is still kept
+        assert (output_path / "boot.img").is_file()
+
+    _patched(
+        check,
+        is_ext4=lambda _: False,
+        extract_erofs=erofs,
+        unpack_sevenzip=_sevenzip_fails,
+        extract_bootimg=bootimg,
+    )
+
+
+def test_blank_images_are_skipped():
+    def check(raw_images_path: Path, output_path: Path):
+        (raw_images_path / "cust.img").write_bytes(b"")
+        (raw_images_path / "oem.img").write_bytes(bytes(8192))
+        step.extract_images(raw_images_path, output_path)
+        assert list(output_path.iterdir()) == []
+
+    _patched(
+        check, is_ext4=lambda _: False, extract_erofs=_half_extract, unpack_sevenzip=_sevenzip_fails
+    )
+
+
+def test_is_blank_image():
+    with TemporaryDirectory() as tmp:
+        image = Path(tmp) / "image"
+        image.write_bytes(b"")
+        assert step.is_blank_image(image)
+        image.write_bytes(bytes(10000))
+        assert step.is_blank_image(image)
+        image.write_bytes(bytes(10000) + b"\x01")
+        assert not step.is_blank_image(image)
+
+
 if __name__ == "__main__":
     for name, func in list(globals().items()):
         if name.startswith("test_") and callable(func):
