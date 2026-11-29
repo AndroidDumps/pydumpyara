@@ -210,6 +210,6 @@ NESTED_ZIP_PATTERN = compile(r".*\.zip$")
 NESTED_ARCHIVES: Dict[Pattern[str], Callable[[Path, Path, bool], None]] = {
     compile(key): value
     for key, value in {
-        ".*\\.tar\\.md5": extract_archive,
+        ".*\\.tar\\.md5$": extract_archive,
     }.items()
 }

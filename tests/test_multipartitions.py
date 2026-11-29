@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import liblp  # noqa: E402
 
-from dumpyara.utils.multipartitions import verify_lpunpack_output  # noqa: E402
+from dumpyara.utils.multipartitions import MULTIPARTITIONS, verify_lpunpack_output  # noqa: E402
 
 
 def _with_metadata(partitions, check):
@@ -57,6 +57,16 @@ def test_truncated_partition_raises():
             raise AssertionError("truncated partition not detected")
 
     _with_metadata({"vendor": [4]}, check)
+
+
+def test_patterns_are_anchored():
+    def matching(name):
+        return [func.__name__ for pattern, func in MULTIPARTITIONS.items() if pattern.match(name)]
+
+    assert matching("payload.bin") == ["extract_payload"]
+    assert matching("super.img") == ["extract_super"]
+    for name in ("payload.bin.sig", "payloadXbin", "super.img.bak", "super.img.sha256"):
+        assert matching(name) == [], name
 
 
 if __name__ == "__main__":

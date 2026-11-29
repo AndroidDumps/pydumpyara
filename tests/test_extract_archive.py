@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from dumpyara.steps.extract_archive import _flatten  # noqa: E402
+from dumpyara.steps.extract_archive import NESTED_ARCHIVES, _flatten  # noqa: E402
 
 
 def _write(path: Path, data: bytes):
@@ -45,6 +45,12 @@ def test_flatten_keeps_first_on_collision():
             "b_vendor.img": b"b",
             "a_x_vendor.img": b"deep",
         }, files
+
+
+def test_nested_archive_pattern_is_anchored():
+    (pattern,) = NESTED_ARCHIVES
+    assert pattern.match("AP_FOO.tar.md5")
+    assert not pattern.match("AP_FOO.tar.md5.bak")
 
 
 if __name__ == "__main__":
