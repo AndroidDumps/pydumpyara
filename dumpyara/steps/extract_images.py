@@ -101,5 +101,14 @@ def extract_images(raw_images_path: Path, output_path: Path):
         if partition_type in (RAW, BOOTIMAGE):
             copyfile(image_path, output_path / f"{partition}.img", follow_symlinks=True)
 
+    known_images = {f"{partition}.img" for partition in get_partition_names()}
+    unclaimed_images = sorted(
+        file.name
+        for file in raw_images_path.iterdir()
+        if file.is_file() and file.name not in known_images
+    )
+    if unclaimed_images:
+        LOGW(f"Ignoring images of unknown partitions: {', '.join(unclaimed_images)}")
+
     if failed_partitions:
         raise RuntimeError(f"Failed to extract partitions: {', '.join(failed_partitions)}")

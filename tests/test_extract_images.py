@@ -116,6 +116,20 @@ def test_is_blank_image():
         assert not step.is_blank_image(image)
 
 
+def test_unclaimed_images_are_reported():
+    warnings = []
+
+    def check(raw_images_path: Path, output_path: Path):
+        (raw_images_path / "abl.img").write_bytes(b"\x01")
+        (raw_images_path / "dtbo.img").write_bytes(b"\x01")
+        (raw_images_path / "xbl_config.img").write_bytes(b"\x01")
+        step.extract_images(raw_images_path, output_path)
+        assert [w for w in warnings if "abl.img, xbl_config.img" in w], warnings
+        assert not [w for w in warnings if "dtbo" in w], warnings
+
+    _patched(check, LOGW=warnings.append)
+
+
 if __name__ == "__main__":
     for name, func in list(globals().items()):
         if name.startswith("test_") and callable(func):
