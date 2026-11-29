@@ -58,12 +58,13 @@ def get_raw_image(partition: str, files_path: Path, output_image_path: Optional[
     transfer_list = files_path / f"{partition}.transfer.list"
     lz4_image = files_path / f"{partition}.img.lz4"
     raw_image = files_path / f"{partition}.img"
+    # .img first: it is the canonical name and what the conversions above produce
     possible_image_names = [
+        f"{partition}.img",
         f"{partition}",
         f"{partition}.bin",
         f"{partition}.ext4",
         f"{partition}.image",
-        f"{partition}.img",
         f"{partition}.img.ext4",
         f"{partition}.mbn",
         f"{partition}.raw",

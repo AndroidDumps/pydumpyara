@@ -68,6 +68,16 @@ def test_sparse_image_is_unsparsed():
         assert image.read_bytes() == raw.read_bytes()
 
 
+def test_img_wins_over_other_names():
+    with TemporaryDirectory() as tmp:
+        files_path = Path(tmp)
+        (files_path / "modem.bin").write_bytes(b"bin")
+        (files_path / "modem").write_bytes(b"bare")
+        (files_path / "modem.img").write_bytes(b"img")
+        assert get_raw_image("modem", files_path, files_path / "out.img")
+        assert (files_path / "out.img").read_bytes() == b"img"
+
+
 if __name__ == "__main__":
     for name, func in list(globals().items()):
         if name.startswith("test_") and callable(func):
