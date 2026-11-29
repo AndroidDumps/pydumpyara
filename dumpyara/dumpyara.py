@@ -84,8 +84,11 @@ def dumpyara(file: Path, output_path: Path, debug: bool = False):
         extract_images(raw_images_path, output_path)
 
         # Make sure system folder exists and it's not empty
-        assert (output_path / "system").exists(), "System folder doesn't exist"
-        assert len(list((output_path / "system").iterdir())) > 0, "System folder is empty"
+        # (not an assert, those are stripped with python -O)
+        if not (output_path / "system").is_dir():
+            raise RuntimeError("System folder doesn't exist")
+        if not any((output_path / "system").iterdir()):
+            raise RuntimeError("System folder is empty")
 
         LOGI("Step 4 - Finalizing")
         # Update files list, leaving out the temporary folders (still there in
