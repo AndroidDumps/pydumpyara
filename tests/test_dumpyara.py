@@ -106,6 +106,35 @@ def test_accepts_empty_missing_or_firmware_only_output():
     _patched(check, extract_archive=_unreachable)
 
 
+def test_all_files_lists_only_the_dump():
+    def extract_archive(file: Path, extracted_archive_path: Path):
+        (extracted_archive_path / "system.img").write_bytes(b"")
+
+    def prepare_images(extracted_archive_path: Path, raw_images_path: Path):
+        (raw_images_path / "system.img").write_bytes(b"")
+
+    def extract_images(raw_images_path: Path, output_path: Path):
+        (output_path / "system").mkdir()
+        (output_path / "system" / "build.prop").write_text("")
+        (output_path / "boot.img").write_bytes(b"")
+
+    def check(tmp: Path):
+        firmware = tmp / "firmware.zip"
+        firmware.write_bytes(b"")
+        # debug keeps the temporary folders around
+        module.dumpyara(firmware, tmp, debug=True)
+        assert (tmp / "temp_raw_images" / "system.img").is_file()
+        all_files = (tmp / "all_files.txt").read_text().splitlines()
+        assert all_files == ["boot.img", "system/build.prop"], all_files
+
+    _patched(
+        check,
+        extract_archive=extract_archive,
+        prepare_images=prepare_images,
+        extract_images=extract_images,
+    )
+
+
 if __name__ == "__main__":
     for name, func in list(globals().items()):
         if name.startswith("test_") and callable(func):

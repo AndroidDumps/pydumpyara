@@ -88,9 +88,17 @@ def dumpyara(file: Path, output_path: Path, debug: bool = False):
         assert len(list((output_path / "system").iterdir())) > 0, "System folder is empty"
 
         LOGI("Step 4 - Finalizing")
-        # Update files list
+        # Update files list, leaving out the temporary folders (still there in
+        # debug mode) and the firmware file if it lives in the output folder
+        temp_dirs = (extracted_archive_path.name, raw_images_path.name)
         files_list = sorted(
-            get_recursive_files_list(output_path, relative=True), key=strcoll_files_key
+            (
+                entry
+                for entry in get_recursive_files_list(output_path, relative=True)
+                if entry.parts[0] not in temp_dirs
+                and not (len(entry.parts) == 1 and _is_same_file(output_path / entry, file))
+            ),
+            key=strcoll_files_key,
         )
 
         # Create all_files.txt
