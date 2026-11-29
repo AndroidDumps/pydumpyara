@@ -72,6 +72,7 @@ MULTIPARTITIONS: Dict[Pattern[str], Callable[[Path, Path], None]] = {
     compile(key): value
     for key, value in {
         "payload.bin": extract_payload,
-        "super(?!.*(_empty)).*\\.img": extract_super,
+        # super_N.img are raw chunks of a split super, never a whole super image
+        "super(?!.*(_empty))(?!_\\d+\\.img$).*\\.img": extract_super,
     }.items()
 }

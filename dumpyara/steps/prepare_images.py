@@ -19,6 +19,7 @@ from dumpyara.utils.partitions import (
     prepare_raw_images,
 )
 from dumpyara.utils.sparsed_images import prepare_sparsed_images
+from dumpyara.utils.split_super import extract_split_super
 
 
 def prepare_images(extracted_archive_path: Path, raw_images_path: Path):
@@ -28,6 +29,9 @@ def prepare_images(extracted_archive_path: Path, raw_images_path: Path):
 
     # Check for sparsed images
     prepare_sparsed_images(extracted_archive_path)
+
+    # Check for super split into raw chunks (super_1.img ... super_N.img)
+    extract_split_super(extracted_archive_path, raw_images_path)
 
     # Check for partitions
     prepare_raw_images(extracted_archive_path, raw_images_path)
