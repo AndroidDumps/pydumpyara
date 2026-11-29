@@ -25,8 +25,7 @@ def main(TRANSFER_LIST_FILE, NEW_DATA_FILE, OUTPUT_IMAGE_FILE):
         src_set = src.split(",")
         num_set = [int(item) for item in src_set]
         if len(num_set) != num_set[0] + 1:
-            print("Error on parsing following data to rangeset:\n{}".format(src), file=sys.stderr)
-            sys.exit(1)
+            raise ValueError("Error on parsing following data to rangeset:\n{}".format(src))
 
         return tuple([(num_set[i], num_set[i + 1]) for i in range(1, len(num_set), 2)])
 
@@ -55,9 +54,8 @@ def main(TRANSFER_LIST_FILE, NEW_DATA_FILE, OUTPUT_IMAGE_FILE):
             else:
                 # Skip lines starting with numbers, they are not commands anyway
                 if not cmd[0].isdigit():
-                    print('Command "{}" is not valid.'.format(cmd), file=sys.stderr)
                     trans_list.close()
-                    sys.exit(1)
+                    raise ValueError('Command "{}" is not valid.'.format(cmd))
 
         trans_list.close()
         return version, new_blocks, commands
@@ -82,9 +80,9 @@ def main(TRANSFER_LIST_FILE, NEW_DATA_FILE, OUTPUT_IMAGE_FILE):
         output_img = open(OUTPUT_IMAGE_FILE, "wb")
     except IOError as e:
         if e.errno == errno.EEXIST:
-            print('Error: the output file "{}" already exists'.format(e.filename), file=sys.stderr)
-            print("Remove it, rename it, or choose a different file name.", file=sys.stderr)
-            sys.exit(e.errno)
+            raise FileExistsError(
+                'Error: the output file "{}" already exists'.format(e.filename)
+            ) from e
         else:
             raise
 
@@ -105,7 +103,16 @@ def main(TRANSFER_LIST_FILE, NEW_DATA_FILE, OUTPUT_IMAGE_FILE):
 
                 # Copy one block at a time
                 while block_count > 0:
-                    output_img.write(new_data_file.read(BLOCK_SIZE))
+                    data = new_data_file.read(BLOCK_SIZE)
+                    if len(data) != BLOCK_SIZE:
+                        output_img.close()
+                        new_data_file.close()
+                        raise ValueError(
+                            "{} is truncated: expected a block for position {}".format(
+                                NEW_DATA_FILE, end - block_count
+                            )
+                        )
+                    output_img.write(data)
                     block_count -= 1
         else:
             print("Skipping command {}...".format(command[0]))
