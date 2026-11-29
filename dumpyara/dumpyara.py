@@ -13,6 +13,7 @@ from dumpyara.utils.files import get_recursive_files_list, rmtree_recursive
 from dumpyara.steps.extract_archive import extract_archive
 from dumpyara.steps.extract_images import extract_images
 from dumpyara.steps.prepare_images import prepare_images
+from dumpyara.utils.partitions import PARTITIONS
 
 # Package name to package commands
 REQUIRED_TOOLS = {
@@ -21,6 +22,13 @@ REQUIRED_TOOLS = {
     "e2fsprogs": ["debugfs"],
     "android-sdk-libsparse-utils or platform-utils": ["simg2img"],
 }
+
+
+def _is_same_file(a: Path, b: Path):
+    try:
+        return a.samefile(b)
+    except OSError:
+        return False
 
 
 def dumpyara(file: Path, output_path: Path, debug: bool = False):
@@ -40,6 +48,25 @@ def dumpyara(file: Path, output_path: Path, debug: bool = False):
         raise RuntimeError(
             f"You are missing {tools[0]}, please install {package} from your distro's repositories"
         )
+
+    # Never merge into a previous dump. Other files are fine: callers like
+    # dumpyarabot download into the output folder, and a failed downloader can
+    # leave partial files behind.
+    if output_path.exists():
+        if not output_path.is_dir():
+            raise RuntimeError(f"Output path {output_path} exists and is not a folder")
+
+        previous_dump = [
+            entry.name
+            for entry in output_path.iterdir()
+            if entry.name in ("all_files.txt", extracted_archive_path.name, raw_images_path.name)
+            or (entry.is_dir() and entry.name in PARTITIONS)
+        ]
+        if previous_dump:
+            raise RuntimeError(
+                f"Output folder {output_path} already contains a dump ({previous_dump[0]}), "
+                "refusing to merge into it"
+            )
 
     try:
         # Make output and temporary directories
