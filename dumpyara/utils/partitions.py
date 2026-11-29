@@ -126,9 +126,29 @@ def get_partition_names_with_ab():
 def prepare_raw_images(files_path: Path, raw_images_path: Path):
     """Prepare raw images for 7z extraction."""
     for partition_name in get_partition_names_with_ab():
+        if is_logical_partition(partition_name):
+            continue
+
         partition_output = raw_images_path / f"{partition_name}.img"
 
         get_raw_image(partition_name, files_path, partition_output)
+
+
+def prepare_logical_images(files_path: Path):
+    """
+    Convert logical partition containers (super) to raw images in place.
+
+    They are unpacked from files_path by the multipartition step and never
+    extracted themselves, so there is no point in copying them.
+    """
+    for partition_name in get_partition_names_with_ab():
+        if is_logical_partition(partition_name):
+            get_raw_image(partition_name, files_path, None)
+
+
+def is_logical_partition(partition_name: str):
+    partition_name = removesuffix(removesuffix(partition_name, "_a"), "_b")
+    return PARTITIONS.get(get_partition_name(partition_name)) == LOGICAL
 
 
 def fix_aliases(images_path: Path):

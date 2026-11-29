@@ -16,6 +16,7 @@ from dumpyara.utils.multipartitions import MULTIPARTITIONS
 from dumpyara.utils.partitions import (
     correct_ab_filenames,
     fix_aliases,
+    prepare_logical_images,
     prepare_raw_images,
 )
 from dumpyara.utils.sparsed_images import prepare_sparsed_images
@@ -33,8 +34,8 @@ def prepare_images(extracted_archive_path: Path, raw_images_path: Path):
     # Check for super split into raw chunks (super_1.img ... super_N.img)
     extract_split_super(extracted_archive_path, raw_images_path)
 
-    # Check for partitions
-    prepare_raw_images(extracted_archive_path, raw_images_path)
+    # Convert super images in place, the multipartition step unpacks them
+    prepare_logical_images(extracted_archive_path)
 
     # Check for multipartitions
     extracted_archive_tempdir_files_list = list(
@@ -54,7 +55,8 @@ def prepare_images(extracted_archive_path: Path, raw_images_path: Path):
             LOGI(f"Found multipartition image: {multipart_image.name}")
             func(multipart_image, raw_images_path)
 
-    # Check for partitions again, in case of multipartitions
+    # Check for partitions. This runs after the multipartition step so that,
+    # like before, standalone images win over the ones from payload.bin/super.
     prepare_raw_images(extracted_archive_path, raw_images_path)
 
     # Fix slotted filenames if needed

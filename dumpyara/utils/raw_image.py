@@ -11,6 +11,7 @@ from pathlib import Path
 from sebaubuntu_libs.liblogging import LOGD, LOGI
 from shutil import copyfile, move, which
 from subprocess import STDOUT, CalledProcessError, check_output
+from typing import Optional
 
 SIMG2IMG_EXECUTABLE = which("simg2img") or "simg2img"
 
@@ -44,11 +45,13 @@ def unsparse_image(image: Path):
             unsparsed_image.unlink()
 
 
-def get_raw_image(partition: str, files_path: Path, output_image_path: Path):
+def get_raw_image(partition: str, files_path: Path, output_image_path: Optional[Path]):
     """
     Convert a partition image to a raw image.
 
     This function handles brotli compression, sdat and sparse images.
+    The raw image is copied to output_image_path, or only left converted in
+    files_path if output_image_path is None.
     """
     brotli_image = files_path / f"{partition}.new.dat.br"
     dat_image = files_path / f"{partition}.new.dat"
@@ -70,10 +73,12 @@ def get_raw_image(partition: str, files_path: Path, output_image_path: Path):
     if brotli_image.is_file():
         LOGI(f"Decompressing {brotli_image.name} as brotli image")
         dat_image.write_bytes(brotli.decompress(brotli_image.read_bytes()))
+        brotli_image.unlink()
 
     if dat_image.is_file() and transfer_list.is_file():
         LOGI(f"Converting {dat_image.name} to {raw_image.name}")
         sdat2img(transfer_list, dat_image, raw_image)
+        dat_image.unlink()
 
     if lz4_image.is_file():
         LOGI(f"Decompressing {lz4_image.name} as LZ4 image")
@@ -90,8 +95,9 @@ def get_raw_image(partition: str, files_path: Path, output_image_path: Path):
 
         unsparse_image(image_path)
 
-        LOGI(f"Copying {image_path.name}")
-        copyfile(image_path, output_image_path, follow_symlinks=True)
+        if output_image_path is not None:
+            LOGI(f"Copying {image_path.name}")
+            copyfile(image_path, output_image_path, follow_symlinks=True)
         return True
 
     LOGD(f"Partition {partition} not found")
