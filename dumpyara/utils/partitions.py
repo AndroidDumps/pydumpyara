@@ -162,8 +162,15 @@ def get_filename_without_extensions(file: Path):
 
 
 def correct_ab_filenames(images_path: Path):
+    """
+    Rename slotted images (e.g. system_a.img) to their unslotted name.
+
+    If several of <name>, <name>_a and <name>_b exist, the first non-empty one in
+    that order is kept (an unused slot is usually a 0 byte image) and the others
+    are removed.
+    """
     partitions = get_partition_names_with_alias()
-    for file in images_path.iterdir():
+    for file in list(images_path.iterdir()):
         if not file.is_file():
             continue
 
@@ -184,14 +191,19 @@ def correct_ab_filenames(images_path: Path):
         a_partition_path = images_path / f"{file_stem_unslotted}_a{get_filename_suffixes(file)}"
         b_partition_path = images_path / f"{file_stem_unslotted}_b{get_filename_suffixes(file)}"
 
-        if non_ab_partition_path.is_file():
-            LOGI(f"correct_ab_filenames: {non_ab_partition_path} already exists, skipping")
-            file.unlink()
-            continue
+        candidates = [
+            path
+            for path in (non_ab_partition_path, a_partition_path, b_partition_path)
+            if path.is_file()
+        ]
+        non_empty_candidates = [path for path in candidates if path.stat().st_size > 0]
+        chosen = (non_empty_candidates or candidates)[0]
 
-        if a_partition_path.is_file():
-            LOGI(f"correct_ab_filenames: {a_partition_path} -> {non_ab_partition_path}")
-            move(a_partition_path, non_ab_partition_path)
-        elif b_partition_path.is_file():
-            LOGI(f"correct_ab_filenames: {b_partition_path} -> {non_ab_partition_path}")
-            move(b_partition_path, non_ab_partition_path)
+        for path in candidates:
+            if path != chosen:
+                LOGI(f"correct_ab_filenames: {chosen} chosen, removing {path}")
+                path.unlink()
+
+        if chosen != non_ab_partition_path:
+            LOGI(f"correct_ab_filenames: {chosen} -> {non_ab_partition_path}")
+            move(chosen, non_ab_partition_path)
