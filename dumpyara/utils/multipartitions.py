@@ -50,10 +50,36 @@ def extract_payload(image: Path, output_dir: Path):
         extract_android_ota_payload(image, output_dir)
 
 
+def verify_lpunpack_output(image: Path, output_dir: Path):
+    """
+    Make sure every partition extracted from super has the size its LP metadata says.
+
+    lpunpack writes whatever it reads, so a truncated super image silently
+    gives truncated partition images.
+    """
+    from liblp import LP_SECTOR_SIZE, GetPartitionName, ReadMetadata
+
+    metadata = ReadMetadata(image, 0)
+    for partition in metadata.partitions:
+        name = GetPartitionName(partition)
+        expected_size = LP_SECTOR_SIZE * sum(
+            metadata.extents[partition.first_extent_index + i].num_sectors
+            for i in range(partition.num_extents)
+        )
+        actual_size = (output_dir / f"{name}.img").stat().st_size
+        if actual_size != expected_size:
+            raise RuntimeError(
+                f"{name} extracted from {image.name} is {actual_size} bytes, "
+                f"expected {expected_size} (truncated super image?)"
+            )
+
+
 def extract_super(image: Path, output_dir: Path):
     unsparse_image(image)
 
     lpunpack(image, output_dir)
+
+    verify_lpunpack_output(image, output_dir)
 
 
 MULTIPARTITIONS: Dict[Pattern[str], Callable[[Path, Path], None]] = {
