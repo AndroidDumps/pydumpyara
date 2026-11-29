@@ -25,10 +25,18 @@ def prepare_sparsed_images(files_path: Path):
         # sparsechunk
         sparsechunk_image_base = f"{partition}.img_sparsechunk."
         sparsechunk_image_files = sorted(
-            files_path.glob(f"{sparsechunk_image_base}*"),
-            key=lambda x: int(x.name.split(".")[-1]),
+            (
+                file
+                for file in files_path.glob(f"{sparsechunk_image_base}*")
+                if file.name[len(sparsechunk_image_base) :].isdecimal()
+            ),
+            key=lambda x: int(x.name[len(sparsechunk_image_base) :]),
         )
         if sparsechunk_image_files:
+            indices = [int(x.name[len(sparsechunk_image_base) :]) for x in sparsechunk_image_files]
+            if indices != list(range(indices[0], indices[0] + len(indices))):
+                raise RuntimeError(f"Sparsechunks of {partition} are not contiguous: {indices}")
+
             LOGI(f"Preparing sparsechunk images for {partition}")
             LOGI(f"Converting {sparsechunk_image_files[0]} to {output_image.name}")
             check_output(["simg2img", *sparsechunk_image_files, output_image], stderr=STDOUT)
