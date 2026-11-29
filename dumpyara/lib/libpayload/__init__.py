@@ -70,7 +70,7 @@ class Payload(object):
         try:
             self.manifest.ParseFromString(manifest_raw)
         except message.DecodeError as parse_error:
-            print(f"[WARN] Cannot deserialize Protobuf. Reason: {parse_error}")
+            raise PayloadError(f"Cannot deserialize Protobuf: {parse_error}") from parse_error
         metadata_signature_raw = self._ReadMetadataSignature()
         if metadata_signature_raw:
             self.metadata_signature = update_metadata_pb2.Signatures()
@@ -79,56 +79,69 @@ class Payload(object):
         self.data_offset = self.metadata_size + self.header.metadata_signature_len
 
 
-def decompress_payload(command, data, size, hash):
+def decompress_payload(command, data):
     p = subprocess.Popen([command, "-"], stdout=subprocess.PIPE, stdin=subprocess.PIPE)
     r = p.communicate(data)[0]
-    if len(r) != size:
-        print(f"Unexpected size {len(r)} {size}")
-    elif hashlib.sha256(data).digest() != hash:
-        print("Hash mismatch")
+    if p.returncode != 0:
+        raise PayloadError(f"{command} failed with return code {p.returncode}")
     return r
 
 
 def parse_payload(payload_f, partition, out_f):
     BLOCK_SIZE = 4096
     for operation in partition.operations:
-        e = operation.dst_extents[0]
+        extents = [
+            (e.start_block * BLOCK_SIZE, e.num_blocks * BLOCK_SIZE) for e in operation.dst_extents
+        ]
+        size = sum(length for _, length in extents)
         data = payload_f.ReadDataBlob(operation.data_offset, operation.data_length)
-        out_f.seek(e.start_block * BLOCK_SIZE)
+        if len(data) != operation.data_length:
+            raise PayloadError(f"Payload is truncated ({len(data)} != {operation.data_length})")
+        if (
+            operation.HasField("data_sha256_hash")
+            and hashlib.sha256(data).digest() != operation.data_sha256_hash
+        ):
+            raise PayloadError("Hash mismatch")
+
         if operation.type == update_metadata_pb2.InstallOperation.REPLACE:
-            out_f.write(data)
+            pass
         elif operation.type == update_metadata_pb2.InstallOperation.REPLACE_XZ:
-            r = decompress_payload(
-                "xzcat", data, e.num_blocks * BLOCK_SIZE, operation.data_sha256_hash
-            )
-            out_f.write(r)
+            data = decompress_payload("xzcat", data)
         elif operation.type == update_metadata_pb2.InstallOperation.REPLACE_BZ:
-            r = decompress_payload(
-                "bzcat", data, e.num_blocks * BLOCK_SIZE, operation.data_sha256_hash
-            )
-            out_f.write(r)
+            data = decompress_payload("bzcat", data)
         elif operation.type == update_metadata_pb2.InstallOperation.ZERO:
-            out_f.write(b"\x00" * (e.num_blocks * BLOCK_SIZE))
+            data = None
         else:
             raise PayloadError(
                 f"Unhandled operation type ({operation.type} - {update_metadata_pb2.InstallOperation.Type.Name(operation.type)})"
             )
 
+        if data is not None and len(data) != size:
+            raise PayloadError(f"Unexpected size {len(data)} {size}")
+
+        # The data is laid out over the destination extents in order
+        position = 0
+        for offset, length in extents:
+            out_f.seek(offset)
+            if data is None:
+                out_f.write(b"\x00" * length)
+            else:
+                out_f.write(data[position : position + length])
+            position += length
+
 
 def extract_android_ota_payload(filename: Path, output_dir: Path):
-    payload_file = open(filename, "rb")
+    with open(filename, "rb") as payload_file:
+        payload = Payload(payload_file)
+        payload.Init()
 
-    payload = Payload(payload_file)
-    payload.Init()
-
-    for p in payload.manifest.partitions:
-        name = f"{p.partition_name}.img"
-        print(f"Extracting '{name}'")
-        fname = output_dir / name
-        out_f = open(fname, "wb")
-        try:
-            parse_payload(payload, p, out_f)
-        except PayloadError as e:
-            print(f"Failed: {e}")
-            out_f.close()
-            os.unlink(fname)
+        for p in payload.manifest.partitions:
+            name = f"{p.partition_name}.img"
+            print(f"Extracting '{name}'")
+            fname = output_dir / name
+            try:
+                with open(fname, "wb") as out_f:
+                    parse_payload(payload, p, out_f)
+            except Exception:
+                os.unlink(fname)
+                raise
