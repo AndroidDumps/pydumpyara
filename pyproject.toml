@@ -19,7 +19,7 @@ dependencies = [
     "py7zr>=1.0.0,<2",
     "lz4>=4.3.3,<5",
     "zstandard>=0.23,<0.26",
-    "otadump @ git+https://github.com/AndroidDumps/otadump@ca867b2f587eb5cb56413fe81f53dcfa61423758",
+    "otadump @ git+https://github.com/AndroidDumps/otadump@d1c934f69ddee068cbe5f2499094fc679431384f",
 ]
 
 [tool.hatch.metadata]
