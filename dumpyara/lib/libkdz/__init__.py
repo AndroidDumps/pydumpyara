@@ -27,5 +27,12 @@ def unpack_kdz(filename: str, work_dir: str):
 def unpack_dz(filename: str, work_dir: str):
     dztools = DZFileTools()
     dztools.dz_file = UNDZFile(filename)
+    # cmdExtractSlice writes into the cwd. Restore it afterwards: work_dir is
+    # deleted later, and an embedding process (dumpbot's worker) would be left
+    # in a removed directory, breaking every later git/subprocess call.
+    previous_cwd = os.getcwd()
     os.chdir(work_dir)
-    dztools.cmdExtractSlice([])
+    try:
+        dztools.cmdExtractSlice([])
+    finally:
+        os.chdir(previous_cwd)
