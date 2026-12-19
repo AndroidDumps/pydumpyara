@@ -93,6 +93,45 @@ def test_failed_partitions_raise_after_trying_all():
     )
 
 
+def test_non_core_failures_warn_and_keep_partial_output():
+    """LG KDZ: factory.img isn't an archive and modem.img is a truncated FAT
+    image. Neither may fail the dump; a broken core partition still does."""
+    warnings = []
+
+    def sevenzip(image: str, work_dir: str):
+        name = Path(image).name
+        if name == "modem.img":
+            Path(work_dir).mkdir(parents=True)
+            (Path(work_dir) / "image").write_bytes(b"ok")
+            raise CalledProcessError(2, "7z", output=b"Unexpected end of archive")
+        raise CalledProcessError(2, "7z", output=b"Cannot open the file as archive")
+
+    def check(raw_images_path: Path, output_path: Path):
+        for name in ("factory", "modem"):
+            (raw_images_path / f"{name}.img").write_bytes(b"\x01" * 4096)
+        step.extract_images(raw_images_path, output_path)
+        assert (output_path / "modem" / "image").is_file()
+        assert not (output_path / "factory").exists()
+        assert [w for w in warnings if "factory.img" in w], warnings
+        assert [w for w in warnings if "modem.img" in w], warnings
+
+        (raw_images_path / "vendor.img").write_bytes(b"\x01" * 4096)
+        try:
+            step.extract_images(raw_images_path, output_path)
+        except RuntimeError as e:
+            assert str(e) == "Failed to extract partitions: vendor", e
+        else:
+            raise AssertionError("a broken vendor.img must fail the dump")
+
+    _patched(
+        check,
+        is_ext4=lambda _: False,
+        extract_erofs=_half_extract,
+        unpack_sevenzip=sevenzip,
+        LOGW=warnings.append,
+    )
+
+
 def test_blank_images_are_skipped():
     def check(raw_images_path: Path, output_path: Path):
         (raw_images_path / "cust.img").write_bytes(b"")

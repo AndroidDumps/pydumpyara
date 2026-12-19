@@ -21,6 +21,7 @@ from dumpyara.utils.bootimg import extract_bootimg
 from dumpyara.utils.files import rmtree_recursive
 from dumpyara.utils.partitions import (
     BOOTIMAGE,
+    CORE_FILESYSTEMS,
     FILESYSTEM,
     RAW,
     PARTITIONS,
@@ -41,10 +42,12 @@ def extract_images(raw_images_path: Path, output_path: Path):
     """
     Extract the raw images.
 
-    Raises RuntimeError after trying every partition if any filesystem image
-    failed to extract, unless the image was blank (empty or all zeros), which is
-    how unused partitions are shipped. Boot images that fail to unpack only
-    warn, since their raw image is still published.
+    Raises RuntimeError after trying every partition if a core AOSP filesystem
+    image (CORE_FILESYSTEMS) failed to extract, unless the image was blank
+    (empty or all zeros), which is how unused partitions are shipped. Other
+    filesystem images (modem, factory, OEM extras) only warn and keep whatever
+    7z managed to extract. Boot images that fail to unpack only warn, since
+    their raw image is still published.
     """
     failed_partitions = []
 
@@ -83,11 +86,19 @@ def extract_images(raw_images_path: Path, output_path: Path):
                     error = e.output.decode("UTF-8", errors="ignore")
 
         if error is not None:
-            if (output_path / partition).exists():
+            blank = is_blank_image(image_path)
+            # Firmware blobs and OEM extras: publish what 7z got out of them
+            keep_partial = (
+                not blank and partition_type == FILESYSTEM and partition not in CORE_FILESYSTEMS
+            )
+            if not keep_partial and (output_path / partition).exists():
                 rmtree_recursive(output_path / partition)
 
-            if is_blank_image(image_path):
+            if blank:
                 LOGW(f"Skipping {image_path.name}: image is blank")
+            elif keep_partial:
+                LOGW(f"Failed to fully extract {image_path.name}, keeping partial output")
+                LOGW(error)
             elif partition_type == BOOTIMAGE:
                 # The raw boot image is still published, and AIK fetches its
                 # scripts from GitHub on every run, so don't fail the dump on it

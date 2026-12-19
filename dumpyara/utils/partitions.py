@@ -18,6 +18,22 @@ from dumpyara.utils.raw_image import get_raw_image
     LOGICAL,
 ) = range(4)
 
+# AOSP filesystem partitions a dump is useless without: if one of these fails
+# to extract, the run fails. Other filesystem partitions (modem, factory,
+# OEM extras) only warn and keep whatever was extracted.
+CORE_FILESYSTEMS = frozenset({
+    "odm",
+    "odm_dlkm",
+    "oem",
+    "product",
+    "system",
+    "system_dlkm",
+    "system_ext",
+    "system_other",
+    "vendor",
+    "vendor_dlkm",
+})
+
 # partition: type
 # Please document partition where possible
 PARTITIONS = {
